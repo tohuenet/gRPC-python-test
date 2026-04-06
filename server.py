@@ -1,13 +1,16 @@
-import logging
 from concurrent import futures
 import grpc
-import time
+import logging
 
 import helloworld_pb2
 import helloworld_pb2_grpc
 
+# 🔥 thêm dòng này
+from grpc_reflection.v1alpha import reflection
+
+
 # =========================
-# Logging Config
+# Logging
 # =========================
 
 logging.basicConfig(
@@ -17,46 +20,37 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
+
 # =========================
-# gRPC Service
+# Service
 # =========================
 
-class Greeter(helloworld_pb2_grpc.GreeterServicer):
+class Greeter(
+    helloworld_pb2_grpc.GreeterServicer
+):
 
     def SayHello(self, request, context):
 
         client_ip = context.peer()
 
         logger.info(
-            f"[REQUEST] From={client_ip} "
-            f"Method=SayHello "
-            f"Name={request.name}"
+            f"[REQUEST] from={client_ip} "
+            f"name={request.name}"
         )
 
-        try:
-            response_message = f"Hello {request.name}"
+        response_message = f"Hello {request.name}"
 
-            logger.info(
-                f"[RESPONSE] To={client_ip} "
-                f"Message={response_message}"
-            )
+        logger.info(
+            f"[RESPONSE] message={response_message}"
+        )
 
-            return helloworld_pb2.HelloReply(
-                message=response_message
-            )
-
-        except Exception as e:
-
-            logger.error(
-                f"[ERROR] From={client_ip} "
-                f"Error={str(e)}"
-            )
-
-            raise e
+        return helloworld_pb2.HelloReply(
+            message=response_message
+        )
 
 
 # =========================
-# Server Bootstrap
+# Server
 # =========================
 
 def serve():
@@ -72,25 +66,29 @@ def serve():
         server
     )
 
-    port = "50051"
+    # 🔥 enable reflection
 
-    server.add_insecure_port(f"[::]:{port}")
+    SERVICE_NAMES = (
+        helloworld_pb2.DESCRIPTOR.services_by_name[
+            "Greeter"
+        ].full_name,
+        reflection.SERVICE_NAME,
+    )
+
+    reflection.enable_server_reflection(
+        SERVICE_NAMES,
+        server
+    )
+
+    server.add_insecure_port("[::]:50051")
 
     server.start()
 
     logger.info(
-        f"gRPC server running on port {port}"
+        "gRPC server running on port 50051"
     )
 
-    try:
-        while True:
-            time.sleep(86400)
-
-    except KeyboardInterrupt:
-
-        logger.info("Stopping gRPC server...")
-
-        server.stop(0)
+    server.wait_for_termination()
 
 
 if __name__ == "__main__":
